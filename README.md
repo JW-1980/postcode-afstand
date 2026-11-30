@@ -4,9 +4,10 @@ Nederlandse postcodes, **benaderde** afstanden en zoeken binnen een straal. De b
 van de boekhouding en bruikbaar in elk TypeScript-project: een werkbonplanning, een winkellocator,
 een lijst met personal trainers of een eenvoudige nabijheidszoeker.
 
-> Dit is geen routeplanner en geen navigatie. De wegafstand is de hemelsbrede afstand maal een
-> omwegfactor. Gebruik voor een echte route en reistijd een router (OSRM, GraphHopper, de
-> navigatie-app van het toestel) en toon altijd dat de waarde een schatting is.
+> **Belangrijk:** De wegafstand is de hemelsbrede afstand maal een omwegfactor. Gebruik voor een
+> echte route en reistijd een router (OSRM, GraphHopper, others). De waarde hier is een schatting:
+> zeg dat ook in de gebruikersinterface en gebruik haar niet als enige bron voor een belofte over
+> aankomst of reistijd.
 
 ## Wat het doet
 

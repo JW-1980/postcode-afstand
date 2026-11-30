@@ -10,8 +10,9 @@ export interface Coordinaat {
 export interface Afstand {
   readonly hemelsbreedKm: number;
   /**
-   * De hemelsbrede afstand maal de omwegfactor. Dit is een schatting voor sorteren en zoeken,
-   * geen routeplanner en geen belofte over de werkelijke weg.
+   * De hemelsbrede afstand maal de omwegfactor. Dit is een schatting voor sorteren en zoeken.
+   * Gebruik voor een echte route en reistijd een router (OSRM, GraphHopper, others); dit is geen
+   * routeplanner en geen belofte over de werkelijke weg.
    */
   readonly wegKm: number;
   readonly omwegfactor: number;
