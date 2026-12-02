@@ -13,8 +13,9 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "lib": ["ES2022", "DOM"],
-    "types": ["vitest/globals"],
-    "noEmit": true
+    "types": ["vitest/globals", "@testing-library/jest-dom/vitest"],
+    "noEmit": true,
+    "jsx": "react-jsx"
   },
-  "include": ["src", "vitest.config.ts"]
+  "include": ["src", "demo", "vitest.config.ts"]
 }

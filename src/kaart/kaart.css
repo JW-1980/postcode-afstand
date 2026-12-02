@@ -1,0 +1,123 @@
+/*
+ * postcode-afstand/kaart — stijl van het adres-zoekveld, de straalkaart en de nabijheidskaart.
+ *
+ * Elke app zet haar eigen huisstijl met de variabelen hieronder (op :root of op een omhullend
+ * element). De standaardwaarden staan in :where(:root) en wegen daardoor het minst.
+ * Donker: zet data-pa-thema="donker" op een omhullend element, of zet de variabelen zelf.
+ * Importeer daarnaast "leaflet/dist/leaflet.css".
+ */
+:where(:root) {
+  --pa-achtergrond: #ffffff;
+  --pa-vlak: #f4f6f8;
+  --pa-tekst: #14181f;
+  --pa-tekst-zacht: #4a5260;
+  --pa-rand: #c9d0da;
+  --pa-primair: #1f5fbf;
+  --pa-op-primair: #ffffff;
+  --pa-accent: #1f5fbf;
+  --pa-start: #c2410c;
+  --pa-fout: #b3261e;
+  --pa-fout-vlak: #fdecea;
+  --pa-let-op: #8a5a00;
+  --pa-let-op-vlak: #fff4d6;
+  --pa-straal-vulling: rgba(31, 95, 191, 0.14);
+  --pa-straal-rand: rgba(31, 95, 191, 0.75);
+  --pa-tegel-filter: none;
+  --pa-radius: 10px;
+  --pa-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:where([data-pa-thema="donker"]) {
+  --pa-achtergrond: #12161c;
+  --pa-vlak: #1b2129;
+  --pa-tekst: #e8ecf2;
+  --pa-tekst-zacht: #a9b3c1;
+  --pa-rand: #364150;
+  --pa-primair: #7fb0ff;
+  --pa-op-primair: #0b1a33;
+  --pa-accent: #7fb0ff;
+  --pa-start: #ff9a5c;
+  --pa-fout: #ffb4ab;
+  --pa-fout-vlak: #3a1512;
+  --pa-let-op: #ffd27a;
+  --pa-let-op-vlak: #33280c;
+  --pa-straal-vulling: rgba(127, 176, 255, 0.16);
+  --pa-straal-rand: rgba(127, 176, 255, 0.85);
+  --pa-tegel-filter: brightness(0.7) contrast(1.1) saturate(0.6);
+}
+
+.pa, .pa * { box-sizing: border-box; }
+.pa { font-family: var(--pa-font); color: var(--pa-tekst); }
+.pa-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---------- Adres-zoekveld ---------- */
+.pa-veld { position: relative; max-width: 420px; }
+.pa-veld > label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.pa-invoer { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); background: var(--pa-achtergrond); }
+.pa-invoer:focus-within { outline: 2px solid var(--pa-primair); outline-offset: 1px; border-color: var(--pa-primair); }
+.pa-invoer[data-fout] { border-color: var(--pa-fout); }
+.pa-invoer input { flex: 1; border: 0; background: transparent; color: inherit; font: inherit; font-size: 16px; min-width: 0; outline: none; min-height: 44px; }
+.pa-invoer svg { flex: none; color: var(--pa-tekst-zacht); }
+.pa-hulp { font-size: 13px; color: var(--pa-tekst-zacht); margin: 4px 0 0; }
+.pa-hulp[data-fout] { color: var(--pa-fout); }
+.pa-lijst { position: absolute; z-index: 1000; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--pa-achtergrond); border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); max-height: 320px; overflow: auto; }
+.pa-anker { position: relative; }
+.pa-lijst [role="option"] { padding: 10px 12px; border-radius: 6px; min-height: 44px; cursor: pointer; }
+.pa-lijst [role="option"][aria-selected="true"] { background: var(--pa-vlak); outline: 2px solid var(--pa-primair); outline-offset: -2px; }
+.pa-lijst .pa-sub { display: block; font-size: 13px; color: var(--pa-tekst-zacht); }
+.pa-gekozen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; padding: 10px 12px; background: var(--pa-vlak); border-radius: var(--pa-radius); font-size: 14px; }
+.pa-chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--pa-rand); color: var(--pa-tekst-zacht); white-space: nowrap; }
+.pa-chip[data-let-op] { border-color: var(--pa-let-op); color: var(--pa-let-op); background: var(--pa-let-op-vlak); }
+.pa-spinner { flex: none; width: 18px; height: 18px; border: 2px solid var(--pa-rand); border-top-color: var(--pa-primair); border-radius: 50%; animation: pa-draai 0.8s linear infinite; }
+@keyframes pa-draai { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pa-spinner { animation: none; border-top-color: var(--pa-rand); border-right-color: var(--pa-primair); } }
+
+/* ---------- Kaartblok ---------- */
+.pa-kaartblok { border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); overflow: hidden; background: var(--pa-vlak); }
+.pa-kaartkop { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--pa-rand); background: var(--pa-achtergrond); font-size: 14px; }
+.pa-kaartkop .pa-titel { font-size: 15px; font-weight: 600; margin: 0; }
+.pa-kaart { height: var(--pa-kaarthoogte, 360px); position: relative; z-index: 0; }
+.pa-kaartvlak { position: absolute; inset: 0; }
+.pa-kaart .leaflet-tile-pane { filter: var(--pa-tegel-filter); }
+.pa-overlay { position: absolute; inset: 0; z-index: 800; display: grid; place-items: center; background: color-mix(in srgb, var(--pa-achtergrond) 70%, transparent); }
+.pa-overlay .pa-doos { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--pa-achtergrond); border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); font-size: 14px; max-width: 320px; }
+.pa-melding { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; font-size: 14px; border-bottom: 1px solid var(--pa-rand); margin: 0; }
+.pa-melding[data-soort="fout"] { background: var(--pa-fout-vlak); color: var(--pa-fout); }
+.pa-melding[data-soort="let-op"] { background: var(--pa-let-op-vlak); color: var(--pa-let-op); }
+.pa-knop { min-height: 44px; padding: 0 14px; border-radius: var(--pa-radius); border: 1px solid var(--pa-primair); background: var(--pa-primair); color: var(--pa-op-primair); font: inherit; font-size: 14px; cursor: pointer; }
+.pa-knop:focus-visible { outline: 2px solid var(--pa-primair); outline-offset: 2px; }
+
+.pa-indeling { display: grid; grid-template-columns: 1fr 320px; }
+.pa-indeling .pa-kaart { height: var(--pa-kaarthoogte, 420px); }
+@media (max-width: 760px) {
+  .pa-indeling { grid-template-columns: 1fr; }
+  .pa-indeling .pa-kaart { height: var(--pa-kaarthoogte-telefoon, 320px); }
+}
+.pa-resultaten { margin: 0; padding: 0; list-style: none; background: var(--pa-achtergrond); border-left: 1px solid var(--pa-rand); max-height: var(--pa-kaarthoogte, 420px); overflow: auto; }
+@media (max-width: 760px) { .pa-resultaten { border-left: 0; border-top: 1px solid var(--pa-rand); max-height: none; } }
+.pa-resultaten li { border-bottom: 1px solid var(--pa-rand); }
+.pa-resultaten button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; width: 100%; padding: 10px 12px; min-height: 56px; cursor: pointer; font-size: 14px; color: var(--pa-tekst); }
+.pa-resultaten button:focus-visible { outline: 2px solid var(--pa-primair); outline-offset: -2px; }
+.pa-resultaten button[aria-current="true"] { background: var(--pa-vlak); }
+.pa-resultaten .pa-naam { font-weight: 600; display: block; }
+.pa-resultaten .pa-adres { color: var(--pa-tekst-zacht); display: block; }
+.pa-resultaten .pa-afstand { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.pa-leeg { padding: 24px 16px; text-align: center; color: var(--pa-tekst-zacht); font-size: 14px; margin: 0; }
+
+/* ---------- Markers en Leaflet-onderdelen ---------- */
+.pa-pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pa-accent); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); display: grid; place-items: center; }
+.pa-pin span { transform: rotate(45deg); color: var(--pa-op-primair); font: 700 12px/1 var(--pa-font); }
+.pa-pin[data-actief] { background: var(--pa-start); outline: 3px solid color-mix(in srgb, var(--pa-start) 35%, transparent); }
+.pa-startpin { width: 22px; height: 22px; border-radius: 50%; background: var(--pa-start); border: 3px solid #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pa-start) 40%, transparent), 0 1px 4px rgba(0, 0, 0, 0.35); }
+.pa-nummer { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pa-accent); color: var(--pa-op-primair); font: 700 12px/1 var(--pa-font); }
+.pa-kaart .leaflet-popup-content-wrapper, .pa-kaart .leaflet-popup-tip { background: var(--pa-achtergrond); color: var(--pa-tekst); }
+.pa-kaart .leaflet-popup-content { margin: 12px 14px; font: 14px/1.45 var(--pa-font); min-width: 200px; }
+.pa-kaart .leaflet-popup-content h3 { margin: 0 0 4px; font-size: 15px; }
+.pa-kaart .leaflet-popup-content dl { margin: 6px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.pa-kaart .leaflet-popup-content dt { color: var(--pa-tekst-zacht); }
+.pa-kaart .leaflet-popup-content dd { margin: 0; }
+.pa-kaart a.leaflet-popup-close-button { color: var(--pa-tekst-zacht); width: 32px; height: 32px; font-size: 22px; }
+.pa-kaart .leaflet-bar a { background: var(--pa-achtergrond); color: var(--pa-tekst); border-color: var(--pa-rand); width: 36px; height: 36px; line-height: 36px; }
+.pa-kaart .leaflet-bar a:hover, .pa-kaart .leaflet-bar a:focus-visible { background: var(--pa-vlak); }
+.pa-kaart .leaflet-bar { border-color: var(--pa-rand); }
+.pa-kaart .leaflet-control-attribution { background: color-mix(in srgb, var(--pa-achtergrond) 85%, transparent); color: var(--pa-tekst-zacht); font-size: 11px; }
+.pa-kaart .leaflet-control-attribution a { color: var(--pa-primair); }
