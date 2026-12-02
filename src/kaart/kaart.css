@@ -121,3 +121,55 @@
 .pa-kaart .leaflet-bar { border-color: var(--pa-rand); }
 .pa-kaart .leaflet-control-attribution { background: color-mix(in srgb, var(--pa-achtergrond) 85%, transparent); color: var(--pa-tekst-zacht); font-size: 11px; }
 .pa-kaart .leaflet-control-attribution a { color: var(--pa-primair); }
+
+/* ---------- Beweging (immersieve varianten) ----------
+ * Standaard aan: onderlijn bij focus, ontvouwende lijst, skelet, groeiende cirkel, vallende spelden,
+ * samen oplichten. Accent en alternatief staan uit tot de aanroeper ze met een prop aanzet.
+ * Bij `prefers-reduced-motion: reduce` staat alles stil en is de eindtoestand direct zichtbaar. */
+:where(:root) { --pa-uit: cubic-bezier(0.2, 0.8, 0.2, 1); --pa-route: #1d4ed8; }
+:where([data-pa-thema="donker"]) { --pa-route: #7fb0ff; }
+
+.pa-invoer { position: relative; overflow: hidden; }
+.pa-invoer[data-focus="onderlijn"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--pa-primair); transform: scaleX(0); transform-origin: left; transition: transform 0.24s var(--pa-uit); pointer-events: none; }
+.pa-invoer[data-focus="onderlijn"]:focus-within::after { transform: scaleX(1); }
+@property --pa-hoek { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.pa-invoer[data-focus="ring"] { border: 2px solid transparent; background: linear-gradient(var(--pa-achtergrond), var(--pa-achtergrond)) padding-box, conic-gradient(from var(--pa-hoek), var(--pa-primair), var(--pa-start), var(--pa-primair)) border-box; }
+.pa-invoer[data-focus="ring"]:focus-within { animation: pa-ring 1.6s linear 1; }
+@keyframes pa-ring { to { --pa-hoek: 360deg; } }
+
+.pa-ontvouw:not([hidden]) { transform-origin: top left; animation: pa-ontvouw 0.24s var(--pa-uit); }
+@keyframes pa-ontvouw { from { opacity: 0; transform: scaleY(0.85) translateY(-4px); } to { opacity: 1; transform: none; } }
+.pa-skelregel { height: 44px; margin: 6px 4px; border-radius: 6px; background: linear-gradient(90deg, var(--pa-vlak), var(--pa-rand), var(--pa-vlak)); background-size: 200% 100%; animation: pa-skel 1.2s linear infinite; }
+@keyframes pa-skel { to { background-position: -200% 0; } }
+.pa-val { display: inline-flex; animation: pa-val 0.5s var(--pa-uit) both; }
+@keyframes pa-val { 0% { opacity: 0; transform: translateY(-24px); } 60% { opacity: 1; transform: translateY(3px); } 100% { opacity: 1; transform: none; } }
+
+.pa-groeit { transform-origin: center; transform-box: fill-box; animation: pa-groei 0.7s var(--pa-uit); }
+@keyframes pa-groei { from { transform: scale(0.05); opacity: 0; } to { transform: none; opacity: 1; } }
+.pa-puls .pa-startpin { animation: pa-puls 1s ease-out 2; }
+@keyframes pa-puls { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pa-start) 55%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+
+.pa-valpin { animation: pa-valpin 0.36s var(--pa-uit) both; animation-delay: var(--pa-vertraging, 0ms); }
+@keyframes pa-valpin { from { opacity: 0; margin-top: -40px; } to { opacity: 1; } }
+.pa-resultaten li { transition: background 0.15s; }
+.pa-resultaten li[data-licht] { background: color-mix(in srgb, var(--pa-primair) 12%, transparent); }
+.pa-pin[data-actief] { background: var(--pa-route); outline: 3px solid color-mix(in srgb, var(--pa-route) 35%, transparent); }
+.pa-hulpregel { margin: 0; padding: 8px 12px; font-size: 13px; color: var(--pa-tekst-zacht); border-top: 1px solid var(--pa-rand); }
+.pa-hulpregel[data-fout] { color: var(--pa-fout); background: var(--pa-fout-vlak); }
+
+.pa-routelijn { stroke: var(--pa-route); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.pa-routelijn.pa-teken { stroke-dasharray: var(--pa-lengte); stroke-dashoffset: var(--pa-lengte); animation: pa-teken 0.9s ease-out forwards; }
+@keyframes pa-teken { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-invoer[data-focus="onderlijn"]::after { transition: none; }
+  .pa-invoer[data-focus="ring"]:focus-within,
+  .pa-ontvouw:not([hidden]),
+  .pa-skelregel,
+  .pa-val,
+  .pa-groeit,
+  .pa-puls .pa-startpin,
+  .pa-valpin { animation: none; }
+  .pa-routelijn.pa-teken { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
+  .pa-resultaten li { transition: none; }
+}

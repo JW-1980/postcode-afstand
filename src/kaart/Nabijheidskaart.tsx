@@ -1,8 +1,10 @@
 import L from "leaflet";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Coordinaat } from "../afstand.js";
+import { PostcodeFout } from "../fouten.js";
 import type { AfstandBron } from "../nabij.js";
-import { formatteerKm, formatteerMaxKm, formatteerReistijd, grenzenVan, type TegelBron } from "./gedeeld.js";
+import type { RouteLijnBepaler } from "../route.js";
+import { formatteerKm, formatteerMaxKm, formatteerReistijd, grenzenVan, minderBeweging, type TegelBron } from "./gedeeld.js";
 import { nummerIcoon, startIcoon, useLeafletKaart } from "./useLeafletKaart.js";
 
 /** Eén gevonden punt met de gegevens die de aanroeper wil tonen. */
@@ -40,6 +42,16 @@ export interface NabijheidskaartProps {
   tegels?: TegelBron;
   /** Wordt aangeroepen als de gebruiker een punt kiest (op de kaart of in de lijst). */
   onKies?: (punt: KaartPunt) => void;
+  /**
+   * Alternatief: een dienst die de lijn van de route geeft (bijvoorbeeld `OpenrouteserviceRouter`).
+   * Bij een gekozen punt tekent de kaart de route van het startpunt naar dat punt. Vraagt één extra
+   * aanroep per gekozen punt. Een fout verschijnt als melding; de rest van de kaart blijft werken.
+   */
+  routelijn?: RouteLijnBepaler | null;
+  /** Accent: een klik op een regel vliegt de kaart naar het punt in plaats van te schuiven. Standaard uit. */
+  pannen?: boolean;
+  /** Alternatief: bij een nieuwe volgorde glijden de regels naar hun nieuwe plek. Standaard uit. */
+  schuiven?: boolean;
 }
 
 const FACTOR = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 });
@@ -88,10 +100,22 @@ export function Nabijheidskaart({
   titel,
   tegels,
   onKies,
+  routelijn = null,
+  pannen = false,
+  schuiven = false,
 }: NabijheidskaartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const kaart = useLeafletKaart(ref, tegels);
   const [actief, setActief] = useState<string | null>(null);
+  /** De regel of speld waar de aanwijzer of focus op staat; kleurt speld en regel samen. */
+  const [licht, setLicht] = useState<string | null>(null);
+  /** De uitkomst van de laatste routeaanvraag per gekozen punt; "laden" volgt uit het ontbreken ervan. */
+  const [routeUitkomst, setRouteUitkomst] = useState<{ voor: string; fout: string | null } | null>(null);
+  const lijstRef = useRef<HTMLOListElement>(null);
+  const vorigeTops = useRef(new Map<string, number>());
+  const markeer = licht ?? actief;
+  /** De laatst getoonde markering; zo vervangt alleen een wijziging het icoon (een nieuw icoon speelt de val niet opnieuw). */
+  const getoondeMarkering = useRef<string | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
   const getoond = useMemo(() => (status === "klaar" ? punten : []), [status, punten]);
   const sleutel = useMemo(() => getoond.map((p) => `${p.id}@${p.coordinaat.lat},${p.coordinaat.lon}`).join("|"), [getoond]);
@@ -101,6 +125,13 @@ export function Nabijheidskaart({
     if (kaart === null) return;
     const lagen: L.Layer[] = [];
     const spelden = markers.current;
+    // Eerst inzoomen: een speld krijgt pas een element als de kaart een beeld heeft.
+    const grenzen = grenzenVan([start.coordinaat, ...getoond.map((p) => p.coordinaat)]);
+    if (getoond.length > 0 && grenzen !== null) {
+      kaart.fitBounds(grenzen, { padding: [36, 36], maxZoom: 16 });
+    } else {
+      kaart.setView([start.coordinaat.lat, start.coordinaat.lon], 15);
+    }
     const s = L.marker([start.coordinaat.lat, start.coordinaat.lon], { icon: startIcoon(), title: `Startpunt: ${start.naam}`, keyboard: false })
       .bindPopup(() => {
         const d = document.createElement("div");
@@ -115,23 +146,25 @@ export function Nabijheidskaart({
     lagen.push(s);
     spelden.clear();
     getoond.forEach((p, i) => {
-      const m = L.marker([p.coordinaat.lat, p.coordinaat.lon], { icon: nummerIcoon(i + 1, false), title: p.titel, keyboard: false })
+      const m = L.marker([p.coordinaat.lat, p.coordinaat.lon], { icon: nummerIcoon(i + 1, p.id === getoondeMarkering.current), title: p.titel, keyboard: false })
         .bindPopup(() => vensterInhoud(p, bron))
         .on("click", () => {
           setActief(p.id);
           onKies?.(p);
         })
+        .on("mouseover", () => setLicht(p.id))
+        .on("mouseout", () => setLicht((l) => (l === p.id ? null : l)))
         .on("popupclose", () => setActief((a) => (a === p.id ? null : a)))
         .addTo(kaart);
+      // Standaard: de spelden vallen gespreid in, samen hoogstens 600 ms (CSS; stil bij minder beweging).
+      const el = m.getElement();
+      if (el) {
+        el.classList.add("pa-valpin");
+        el.style.setProperty("--pa-vertraging", `${Math.min(i * 70, 200)}ms`);
+      }
       spelden.set(p.id, m);
       lagen.push(m);
     });
-    const grenzen = grenzenVan([start.coordinaat, ...getoond.map((p) => p.coordinaat)]);
-    if (getoond.length > 0 && grenzen !== null) {
-      kaart.fitBounds(grenzen, { padding: [36, 36], maxZoom: 16 });
-    } else {
-      kaart.setView([start.coordinaat.lat, start.coordinaat.lon], 15);
-    }
     return () => {
       for (const l of lagen) l.remove();
       spelden.clear();
@@ -142,16 +175,82 @@ export function Nabijheidskaart({
 
   // De gekozen speld kleuren.
   useEffect(() => {
-    getoond.forEach((p, i) => markers.current.get(p.id)?.setIcon(nummerIcoon(i + 1, p.id === actief)));
+    const vorige = getoondeMarkering.current;
+    if (vorige === markeer) return;
+    getoondeMarkering.current = markeer;
+    getoond.forEach((p, i) => {
+      if (p.id === vorige || p.id === markeer) markers.current.get(p.id)?.setIcon(nummerIcoon(i + 1, p.id === markeer));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actief, sleutel, kaart]);
+  }, [markeer]);
+
+  // De routelijn van het startpunt naar het gekozen punt (alternatief).
+  useEffect(() => {
+    if (kaart === null || routelijn === null || actief === null) return;
+    const punt = getoond.find((p) => p.id === actief);
+    if (punt === undefined) return;
+    const afbreker = new AbortController();
+    let lijn: L.Polyline | null = null;
+    routelijn
+      .lijn(start.coordinaat, punt.coordinaat, afbreker.signal)
+      .then((punten) => {
+        if (afbreker.signal.aborted) return;
+        lijn = L.polyline(
+          punten.map((c): [number, number] => [c.lat, c.lon]),
+          { className: "pa-routelijn", interactive: false },
+        ).addTo(kaart);
+        // De hele route in beeld, ook het startpunt; zonder animatie bij minder beweging.
+        const stil = minderBeweging();
+        kaart.fitBounds(lijn.getBounds(), { padding: [48, 48], maxZoom: 16, animate: !stil });
+        const pad = lijn.getElement();
+        if (!stil && pad instanceof SVGPathElement && typeof pad.getTotalLength === "function") {
+          // De lijn tekent zich eenmaal en blijft daarna een gewone, ononderbroken lijn: de streeplengte
+          // klopt niet meer als de kaart daarna in- of uitzoomt.
+          pad.style.setProperty("--pa-lengte", String(pad.getTotalLength()));
+          pad.classList.add("pa-teken");
+          pad.addEventListener("animationend", () => pad.classList.remove("pa-teken"), { once: true });
+        }
+        setRouteUitkomst({ voor: actief, fout: null });
+      })
+      .catch((fout: unknown) => {
+        if (afbreker.signal.aborted) return;
+        setRouteUitkomst({ voor: actief, fout: fout instanceof PostcodeFout ? fout.message : "De route kon niet worden opgehaald." });
+      });
+    return () => {
+      afbreker.abort();
+      lijn?.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kaart, routelijn, actief, sleutel, start.coordinaat.lat, start.coordinaat.lon]);
+
+  // Alternatief: de regels glijden naar hun nieuwe plek (FLIP).
+  useLayoutEffect(() => {
+    const ol = lijstRef.current;
+    if (ol === null) {
+      vorigeTops.current = new Map();
+      return;
+    }
+    const bovenkant = ol.getBoundingClientRect().top;
+    const items = Array.from(ol.querySelectorAll<HTMLElement>("li[data-id]"));
+    if (schuiven && !minderBeweging()) {
+      for (const li of items) {
+        const id = li.dataset.id;
+        if (id === undefined || typeof li.animate !== "function") continue;
+        const voor = vorigeTops.current.get(id);
+        const verschil = voor === undefined ? 0 : voor - (li.getBoundingClientRect().top - bovenkant);
+        if (Math.abs(verschil) > 1) li.animate([{ transform: `translateY(${verschil}px)` }, { transform: "none" }], { duration: 350, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+    }
+    vorigeTops.current = new Map(items.flatMap((li) => (li.dataset.id === undefined ? [] : [[li.dataset.id, li.getBoundingClientRect().top - bovenkant] as const])));
+  }, [sleutel, schuiven]);
 
   function kiesUitLijst(p: KaartPunt) {
     setActief(p.id);
     onKies?.(p);
     const m = markers.current.get(p.id);
     if (m !== undefined && kaart !== null) {
-      kaart.panInside(m.getLatLng(), { padding: [48, 48] });
+      if (pannen && !minderBeweging()) kaart.flyTo(m.getLatLng(), Math.max(kaart.getZoom(), 15), { duration: 0.8 });
+      else kaart.panInside(m.getLatLng(), { padding: [48, 48] });
       m.openPopup();
     }
   }
@@ -199,7 +298,7 @@ export function Nabijheidskaart({
           </span>
         ) : null}
       </div>
-      <div className={getoond.length > 0 ? "pa-indeling" : undefined}>
+      <div className={getoond.length > 0 || status === "laden" ? "pa-indeling" : undefined}>
         <div className="pa-kaart" role="region" aria-label={`Kaart met het startpunt ${start.naam} en ${getoond.length} ${getoond.length === 1 ? een : meer}`} aria-busy={status === "laden" || undefined}>
           <div className="pa-kaartvlak" ref={ref} />
           {status === "laden" ? (
@@ -211,13 +310,24 @@ export function Nabijheidskaart({
             </div>
           ) : null}
         </div>
+        {status === "laden" ? (
+          <div className="pa-resultaten" aria-hidden="true">
+            <div className="pa-skelregel" />
+            <div className="pa-skelregel" />
+            <div className="pa-skelregel" />
+          </div>
+        ) : null}
         {getoond.length > 0 ? (
-          <ol className="pa-resultaten" aria-label="Resultaten">
+          <ol className="pa-resultaten" aria-label="Resultaten" ref={lijstRef}>
             {getoond.map((p, i) => (
-              <li key={p.id}>
+              <li key={p.id} data-id={p.id} data-licht={p.id === markeer ? "" : undefined}>
                 <button
                   type="button"
                   aria-current={p.id === actief || undefined}
+                  onMouseEnter={() => setLicht(p.id)}
+                  onMouseLeave={() => setLicht((l) => (l === p.id ? null : l))}
+                  onFocus={() => setLicht(p.id)}
+                  onBlur={() => setLicht((l) => (l === p.id ? null : l))}
                   aria-label={`${i + 1}. ${p.titel}${p.adres ? `, ${p.adres}` : ""}, ${bron === "geschat" ? "ongeveer " : ""}${formatteerKm(p.afstandKm)} kilometer`}
                   onClick={() => kiesUitLijst(p)}
                 >
@@ -238,6 +348,15 @@ export function Nabijheidskaart({
           </ol>
         ) : null}
       </div>
+      {routelijn !== null && actief !== null && routeUitkomst?.voor !== actief ? (
+        <p className="pa-hulpregel" role="status">
+          Route ophalen…
+        </p>
+      ) : routelijn !== null && actief !== null && routeUitkomst?.fout ? (
+        <p className="pa-hulpregel" data-fout="" role="alert">
+          De route kon niet worden getekend: {routeUitkomst.fout}
+        </p>
+      ) : null}
       {status === "klaar" && getoond.length === 0 ? (
         <p className="pa-leeg">Niets gevonden binnen {formatteerMaxKm(maxKm)} km. Vergroot de afstand of kies een ander adres.</p>
       ) : null}

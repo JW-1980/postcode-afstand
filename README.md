@@ -156,6 +156,29 @@ import { AdresZoekveld, Straalkaart, Nabijheidskaart } from "postcode-afstand/ka
   cirkel: de kaart zoomt zo dat start en alle punten net passen. Een klik op een punt of regel opent
   een venster met de meegestuurde info (`titel`, `adres`, `info`; altijd als tekst, nooit als HTML).
 
+### Beweging (immersieve varianten)
+
+Standaard aan, en stil bij `prefers-reduced-motion: reduce` (dan staat direct de eindtoestand):
+onderlijn bij focus, ontvouwende suggestielijst, skelet tijdens zoeken, groeiende cirkel, vallende
+spelden, speld en regel die samen oplichten, skelet in de lijst tijdens berekenen.
+
+Accent en alternatief staan uit tot je ze aanzet; gebruik hoogstens één accent per scherm.
+
+| Component | Prop | Wat het doet |
+|---|---|---|
+| `AdresZoekveld` | `keuzeAnimatie` (accent) | Een speld valt in bij een gekozen adres |
+| | `focusEffect="ring"` (alternatief) | Een kleurverloop loopt eenmaal rond het veld; `"geen"` zet de lijn uit |
+| `Straalkaart` | `vlieg` (accent) | De kaart vliegt naar een nieuw gebied in plaats van te springen |
+| | `middelpuntPuls` (alternatief) | Het middelpunt pulseert twee keer |
+| `Nabijheidskaart` | `pannen` (accent) | Een klik op een regel vliegt de kaart naar het punt |
+| | `schuiven` (alternatief) | Regels glijden naar hun nieuwe plek bij een nieuwe volgorde |
+| | `routelijn` (alternatief) | Tekent de route van het startpunt naar het gekozen punt en zoomt op de hele route |
+
+`routelijn` vraagt één extra aanroep per gekozen punt: geef er een `RouteLijnBepaler` aan mee, zoals
+`OpenrouteserviceRouter` (`POST {basisUrl}/v2/directions/{profiel}/geojson`). Een fout verschijnt als
+melding; de kaart en de lijst blijven werken. Het ontwerp en de beweging staan in
+`design/kaart/immersief.html`.
+
 ### Afstand via de weg
 
 ```ts

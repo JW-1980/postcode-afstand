@@ -20,6 +20,15 @@ export interface RouteBepaler {
   afstanden(van: Coordinaat, naar: readonly Coordinaat[], signaal?: AbortSignal): Promise<ReadonlyArray<RouteAfstand | null>>;
 }
 
+/**
+ * Een dienst die de lijn van één route teruggeeft, om te tekenen. De lijst begint bij `van` en
+ * eindigt bij `naar`. Los van {@link RouteBepaler}: een afstandsdienst hoeft geen lijnen te geven.
+ */
+export interface RouteLijnBepaler {
+  readonly naam: string;
+  lijn(van: Coordinaat, naar: Coordinaat, signaal?: AbortSignal): Promise<readonly Coordinaat[]>;
+}
+
 /** Het vervoermiddel van openrouteservice. */
 export type OrsProfiel = "driving-car" | "cycling-regular" | "foot-walking";
 
@@ -48,7 +57,7 @@ export interface OpenrouteserviceRouterOpties {
  * Grote lijsten worden in delen gevraagd; één mislukt deel laat de hele vraag mislukken, zodat er
  * nooit stil een halve lijst terugkomt.
  */
-export class OpenrouteserviceRouter implements RouteBepaler {
+export class OpenrouteserviceRouter implements RouteBepaler, RouteLijnBepaler {
   readonly naam = "openrouteservice";
   private readonly basisUrl: string;
   private readonly profiel: OrsProfiel;
@@ -82,28 +91,45 @@ export class OpenrouteserviceRouter implements RouteBepaler {
     return uit;
   }
 
+  async lijn(van: Coordinaat, naar: Coordinaat, signaal?: AbortSignal): Promise<readonly Coordinaat[]> {
+    const json = await this.post(
+      `/v2/directions/${this.profiel}/geojson`,
+      { coordinates: [[van.lon, van.lat], [naar.lon, naar.lat]] },
+      signaal,
+    );
+    return leesLijn(json);
+  }
+
   private async vraagDeel(van: Coordinaat, naar: readonly Coordinaat[], signaal?: AbortSignal): Promise<Array<RouteAfstand | null>> {
-    const body = {
-      locations: [van, ...naar].map((p) => [p.lon, p.lat]),
-      sources: [0],
-      destinations: naar.map((_, i) => i + 1),
-      metrics: ["distance", "duration"],
-      units: "m",
-    };
+    const json = await this.post(
+      `/v2/matrix/${this.profiel}`,
+      {
+        locations: [van, ...naar].map((p) => [p.lon, p.lat]),
+        sources: [0],
+        destinations: naar.map((_, i) => i + 1),
+        metrics: ["distance", "duration"],
+        units: "m",
+      },
+      signaal,
+    );
+    return leesMatrix(json, naar.length);
+  }
+
+  private async post(pad: string, body: unknown, signaal?: AbortSignal): Promise<unknown> {
     const afbreker = new AbortController();
     const timer = setTimeout(() => afbreker.abort(), this.timeoutMs);
     const afbreken = () => afbreker.abort();
     signaal?.addEventListener("abort", afbreken, { once: true });
     let antwoord: Response;
     try {
-      antwoord = await this.doe(`${this.basisUrl}/v2/matrix/${this.profiel}`, {
+      antwoord = await this.doe(`${this.basisUrl}${pad}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", ...this.headers },
         body: JSON.stringify(body),
         signal: afbreker.signal,
       });
     } catch {
-      if (signaal?.aborted) throw new PostcodeFout("netwerk", "Het berekenen van de routes is afgebroken.");
+      if (signaal?.aborted) throw new PostcodeFout("netwerk", "Het berekenen van de route is afgebroken.");
       throw new PostcodeFout("netwerk", "De routedienst is niet bereikbaar. Controleer de internetverbinding.");
     } finally {
       clearTimeout(timer);
@@ -112,13 +138,11 @@ export class OpenrouteserviceRouter implements RouteBepaler {
     if (!antwoord.ok) {
       throw new PostcodeFout("provider", `De routedienst gaf geen bruikbaar antwoord (${antwoord.status}).`);
     }
-    let json: unknown;
     try {
-      json = await antwoord.json();
+      return await antwoord.json();
     } catch {
       throw new PostcodeFout("provider", "De routedienst gaf geen leesbaar antwoord.");
     }
-    return leesMatrix(json, naar.length);
   }
 }
 
@@ -145,5 +169,21 @@ export function leesMatrix(json: unknown, aantal: number): Array<RouteAfstand | 
     const meters = getalOfNull(w);
     if (meters === null) return null;
     return { meters, seconden: duren === null ? null : getalOfNull(duren[i]) };
+  });
+}
+
+/** Leest de lijn uit een GeoJSON-antwoord van `/v2/directions/{profiel}/geojson`. */
+export function leesLijn(json: unknown): Coordinaat[] {
+  const fout = () => new PostcodeFout("provider", "De routedienst gaf een antwoord met een onverwachte vorm.");
+  if (typeof json !== "object" || json === null) throw fout();
+  const features = (json as { features?: unknown }).features;
+  const eerste: unknown = Array.isArray(features) ? features[0] : undefined;
+  if (typeof eerste !== "object" || eerste === null) throw fout();
+  const geometrie = (eerste as { geometry?: unknown }).geometry;
+  const punten = typeof geometrie === "object" && geometrie !== null ? (geometrie as { coordinates?: unknown }).coordinates : undefined;
+  if (!Array.isArray(punten) || punten.length < 2) throw fout();
+  return punten.map((punt: unknown) => {
+    if (!Array.isArray(punt) || typeof punt[0] !== "number" || typeof punt[1] !== "number" || !Number.isFinite(punt[0]) || !Number.isFinite(punt[1])) throw fout();
+    return { lat: punt[1], lon: punt[0] };
   });
 }

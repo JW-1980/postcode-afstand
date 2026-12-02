@@ -1,4 +1,4 @@
-import { leesMatrix, OpenrouteserviceRouter } from "./route.js";
+import { leesLijn, leesMatrix, OpenrouteserviceRouter } from "./route.js";
 import { PostcodeFout } from "./fouten.js";
 
 const START = { lat: 52.0933, lon: 5.1204 };
@@ -83,5 +83,54 @@ describe("leesMatrix", () => {
   });
   it("behandelt een negatieve of niet-numerieke afstand als geen route", () => {
     expect(leesMatrix({ distances: [[-1, "x", 5]] }, 3)).toEqual([null, null, { meters: 5, seconden: null }]);
+  });
+});
+
+describe("OpenrouteserviceRouter.lijn", () => {
+  const GEOJSON = { features: [{ geometry: { coordinates: [[5.1204, 52.0933], [5.13, 52.095], [5.1355, 52.0961]] } }] };
+
+  it("vraagt de route van twee punten als lon,lat en geeft de lijn als lat,lon terug", async () => {
+    let url = "";
+    let body: { coordinates: number[][] } = { coordinates: [] };
+    const router = new OpenrouteserviceRouter({
+      basisUrl: "/api/route",
+      profiel: "cycling-regular",
+      fetch: async (u, init) => {
+        url = String(u);
+        body = JSON.parse(String(init?.body));
+        return antwoord(GEOJSON);
+      },
+    });
+    const lijn = await router.lijn(START, B);
+    expect(url).toBe("/api/route/v2/directions/cycling-regular/geojson");
+    expect(body.coordinates).toEqual([[START.lon, START.lat], [B.lon, B.lat]]);
+    expect(lijn).toEqual([{ lat: 52.0933, lon: 5.1204 }, { lat: 52.095, lon: 5.13 }, { lat: 52.0961, lon: 5.1355 }]);
+  });
+
+  it("faalt met een Nederlandse melding bij een foutstatus of een netwerkfout", async () => {
+    const status = new OpenrouteserviceRouter({ basisUrl: "/r", fetch: async () => antwoord({}, 429) });
+    await expect(status.lijn(START, A)).rejects.toMatchObject({ code: "provider", message: expect.stringContaining("429") });
+    const netwerk = new OpenrouteserviceRouter({ basisUrl: "/r", fetch: async () => { throw new TypeError("x"); } });
+    await expect(netwerk.lijn(START, A)).rejects.toMatchObject({ code: "netwerk" });
+  });
+
+  it("weigert een afgebroken aanvraag met een eigen melding", async () => {
+    const afbreker = new AbortController();
+    const router = new OpenrouteserviceRouter({
+      basisUrl: "/r",
+      fetch: (_u, init) => new Promise((_ok, fout) => init?.signal?.addEventListener("abort", () => fout(new DOMException("x", "AbortError")))),
+    });
+    const belofte = router.lijn(START, A, afbreker.signal);
+    afbreker.abort();
+    await expect(belofte).rejects.toMatchObject({ code: "netwerk", message: expect.stringContaining("afgebroken") });
+  });
+});
+
+describe("leesLijn", () => {
+  it("weigert een antwoord zonder lijn, met te weinig punten of met onbruikbare punten", () => {
+    expect(() => leesLijn(null)).toThrow(PostcodeFout);
+    expect(() => leesLijn({ features: [] })).toThrow(PostcodeFout);
+    expect(() => leesLijn({ features: [{ geometry: { coordinates: [[5, 52]] } }] })).toThrow(PostcodeFout);
+    expect(() => leesLijn({ features: [{ geometry: { coordinates: [[5, 52], ["x", 1]] } }] })).toThrow(PostcodeFout);
   });
 });

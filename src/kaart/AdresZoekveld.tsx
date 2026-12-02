@@ -17,6 +17,14 @@ export interface AdresZoekveldProps {
   minTekens?: number;
   uitgeschakeld?: boolean;
   id?: string;
+  /**
+   * Wat er gebeurt als het veld focus krijgt, naast de altijd zichtbare focusrand:
+   * `onderlijn` (standaard) laat een lijn onderaan groeien, `ring` laat een kleurverloop eenmaal
+   * rond het veld lopen (alternatief), `geen` doet niets.
+   */
+  focusEffect?: "onderlijn" | "ring" | "geen";
+  /** Accent: bij een gekozen adres valt een speld in het bevestigingsblok. Standaard uit. */
+  keuzeAnimatie?: boolean;
 }
 
 type Toestand =
@@ -59,6 +67,8 @@ export function AdresZoekveld({
   minTekens = 3,
   uitgeschakeld = false,
   id,
+  focusEffect = "onderlijn",
+  keuzeAnimatie = false,
 }: AdresZoekveldProps) {
   const eigenId = useId();
   const veldId = id ?? `pa-adres-${eigenId}`;
@@ -172,7 +182,7 @@ export function AdresZoekveld({
     <div className="pa pa-veld">
       <label htmlFor={veldId}>{label}</label>
       <div className="pa-anker">
-      <div className="pa-invoer" data-fout={fout !== null ? "" : undefined}>
+      <div className="pa-invoer" data-focus={focusEffect} data-fout={fout !== null ? "" : undefined}>
         {waarde !== null ? <Speld /> : <Zoek />}
         <input
           id={veldId}
@@ -196,7 +206,13 @@ export function AdresZoekveld({
         />
         {bezig ? <span className="pa-spinner" aria-hidden="true" /> : null}
       </div>
-      <ul className="pa-lijst" id={lijstId} role="listbox" aria-label="Suggesties" hidden={!open}>
+      {toestand.soort === "zoeken" ? (
+        <div className="pa-lijst pa-skelet" aria-hidden="true">
+          <div className="pa-skelregel" />
+          <div className="pa-skelregel" />
+        </div>
+      ) : null}
+      <ul className="pa-lijst pa-ontvouw" id={lijstId} role="listbox" aria-label="Suggesties" hidden={!open}>
         {open
           ? toestand.lijst.map((s, i) => {
               const [eerste, ...rest] = s.weergave.split(", ");
@@ -222,6 +238,11 @@ export function AdresZoekveld({
       </p>
       {waarde !== null ? (
         <div className="pa-gekozen" role="status">
+          {keuzeAnimatie ? (
+            <span className="pa-val" aria-hidden="true">
+              <Speld />
+            </span>
+          ) : null}
           {waarde.soort === "adres" ? (
             <>
               <span>Gevonden op adresniveau.</span>

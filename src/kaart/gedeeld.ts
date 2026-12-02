@@ -20,6 +20,11 @@ export const OSM_TEGELS: TegelBron = {
   maxZoom: 19,
 };
 
+/** Of de gebruiker minder beweging wil (systeeminstelling); dan blijft alles stil en direct zichtbaar. */
+export function minderBeweging(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 const KM = new Intl.NumberFormat("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const KM_HEEL = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 1 });
 

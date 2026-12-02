@@ -1,7 +1,7 @@
 import L from "leaflet";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Coordinaat } from "../afstand.js";
-import { formatteerMaxKm, type TegelBron } from "./gedeeld.js";
+import { formatteerMaxKm, minderBeweging, type TegelBron } from "./gedeeld.js";
 import { startIcoon, useLeafletKaart } from "./useLeafletKaart.js";
 
 export interface StraalkaartProps {
@@ -18,6 +18,13 @@ export interface StraalkaartProps {
   tegels?: TegelBron;
   /** Toegankelijke beschrijving van de kaart. */
   kaartLabel?: string;
+  /**
+   * Accent: bij een nieuw middelpunt vliegt de kaart naar het nieuwe gebied in plaats van te
+   * springen. Standaard uit; hoogstens één accent per scherm.
+   */
+  vlieg?: boolean;
+  /** Alternatief: het middelpunt pulseert twee keer bij het verschijnen. Standaard uit. */
+  middelpuntPuls?: boolean;
 }
 
 const NEDERLAND: L.LatLngBoundsExpression = [
@@ -38,9 +45,12 @@ export function Straalkaart({
   laadtekst = "Adres opzoeken…",
   tegels,
   kaartLabel,
+  vlieg = false,
+  middelpuntPuls = false,
 }: StraalkaartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const kaart = useLeafletKaart(ref, tegels);
+  const eerste = useRef(true);
   const geldig = Number.isFinite(straalKm) && straalKm > 0;
   const lat = middelpunt?.lat ?? null;
   const lon = middelpunt?.lon ?? null;
@@ -53,7 +63,9 @@ export function Straalkaart({
     }
     const stijl = getComputedStyle(kaart.getContainer());
     const kleur = (naam: string, terug: string) => stijl.getPropertyValue(naam).trim() || terug;
-    kaart.setView([lat, lon], 13);
+    const eersteKeer = eerste.current;
+    eerste.current = false;
+    if (eersteKeer) kaart.setView([lat, lon], 13);
     const cirkel = L.circle([lat, lon], {
       radius: straalKm * 1000,
       color: kleur("--pa-straal-rand", "rgba(31, 95, 191, 0.75)"),
@@ -63,12 +75,16 @@ export function Straalkaart({
       interactive: false,
     }).addTo(kaart);
     const speld = L.marker([lat, lon], { icon: startIcoon(), title: middelpuntNaam ?? "Middelpunt", keyboard: false }).addTo(kaart);
-    kaart.fitBounds(cirkel.getBounds(), { padding: [12, 12] });
+    // Standaard: de cirkel groeit eenmaal vanuit het middelpunt (CSS; staat stil bij minder beweging).
+    cirkel.getElement()?.classList.add("pa-groeit");
+    if (middelpuntPuls) speld.getElement()?.classList.add("pa-puls");
+    if (vlieg && !eersteKeer && !minderBeweging()) kaart.flyToBounds(cirkel.getBounds(), { padding: [12, 12], duration: 1.4 });
+    else kaart.fitBounds(cirkel.getBounds(), { padding: [12, 12] });
     return () => {
       cirkel.remove();
       speld.remove();
     };
-  }, [kaart, lat, lon, straalKm, geldig, middelpuntNaam]);
+  }, [kaart, lat, lon, straalKm, geldig, middelpuntNaam, vlieg, middelpuntPuls]);
 
   const kop =
     titel ??
