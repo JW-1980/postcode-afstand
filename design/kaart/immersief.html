@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Immersieve varianten kaartcomponenten</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --pa-achtergrond:#fff; --pa-vlak:#f4f6f8; --pa-tekst:#14181f; --pa-tekst-zacht:#4a5260; --pa-rand:#c9d0da;
+  --pa-primair:#1f5fbf; --pa-op-primair:#fff; --pa-accent:#1f5fbf; --pa-start:#c2410c;
+  --pa-straal-vulling:rgba(31,95,191,.14); --pa-straal-rand:rgba(31,95,191,.75); --pa-radius:10px;
+  --pa-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --pa-uit:cubic-bezier(.2,.8,.2,1);
+}
+:root[data-thema="donker"] {
+  --pa-achtergrond:#12161c; --pa-vlak:#1b2129; --pa-tekst:#e8ecf2; --pa-tekst-zacht:#a9b3c1; --pa-rand:#364150;
+  --pa-primair:#7fb0ff; --pa-op-primair:#0b1a33; --pa-accent:#7fb0ff; --pa-start:#ff9a5c;
+  --pa-straal-vulling:rgba(127,176,255,.16); --pa-straal-rand:rgba(127,176,255,.85);
+}
+:root[data-thema="donker"] .leaflet-tile-pane{filter:brightness(.7) contrast(1.1) saturate(.6)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pa-achtergrond);color:var(--pa-tekst);font:16px/1.5 var(--pa-font)}
+main{max-width:1120px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:18px;margin:40px 0 4px}
+.toel{color:var(--pa-tekst-zacht);font-size:14px;margin:0 0 12px}
+.raster{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.variant{border:1px solid var(--pa-rand);border-radius:var(--pa-radius);overflow:hidden;background:var(--pa-achtergrond)}
+.variant header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--pa-rand)}
+.variant header strong{font-size:15px}
+.chip{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--pa-rand);color:var(--pa-tekst-zacht);white-space:nowrap}
+.chip.standaard{border-color:var(--pa-primair);color:var(--pa-primair)}
+.chip.accent{border-color:var(--pa-start);color:var(--pa-start)}
+.variant .regel{padding:8px 12px;font-size:13px;color:var(--pa-tekst-zacht);margin:0;border-bottom:1px solid var(--pa-rand)}
+.podium{position:relative;min-height:220px;background:var(--pa-vlak)}
+.podium .kaart{height:260px}
+.podium.veld{padding:16px;min-height:200px}
+button.speel{min-height:44px;margin:10px 12px;padding:0 14px;border-radius:var(--pa-radius);border:1px solid var(--pa-primair);background:var(--pa-primair);color:var(--pa-op-primair);font:inherit;font-size:14px;cursor:pointer}
+button.speel:focus-visible{outline:2px solid var(--pa-primair);outline-offset:2px}
+.knoprij{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0}
+.pill{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--pa-rand);background:var(--pa-achtergrond);color:var(--pa-tekst);font:inherit;cursor:pointer}
+/* velden */
+.inv{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;border:1px solid var(--pa-rand);border-radius:var(--pa-radius);background:var(--pa-achtergrond);position:relative;overflow:hidden}
+.inv input{flex:1;border:0;background:transparent;color:inherit;font:inherit;outline:none;min-height:44px}
+.inv:focus-within{border-color:var(--pa-primair);outline:2px solid var(--pa-primair);outline-offset:1px}
+.v-lijn::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--pa-primair);transform:scaleX(0);transform-origin:left;transition:transform .24s var(--pa-uit)}
+.v-lijn:focus-within::after{transform:scaleX(1)}
+.v-ring{border-color:transparent;background:linear-gradient(var(--pa-achtergrond),var(--pa-achtergrond)) padding-box,conic-gradient(from var(--hoek,0deg),var(--pa-primair),var(--pa-start),var(--pa-primair)) border-box;border:2px solid transparent}
+.v-ring:focus-within{animation:ring 1.6s linear 1}
+@property --hoek{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes ring{to{--hoek:360deg}}
+.lijst{margin:8px 0 0;padding:4px;list-style:none;background:var(--pa-achtergrond);border:1px solid var(--pa-rand);border-radius:var(--pa-radius);transform-origin:top left}
+.lijst li{padding:10px 12px;min-height:44px;border-radius:6px}
+.lijst li:first-child{background:var(--pa-vlak)}
+.lijst small{display:block;color:var(--pa-tekst-zacht)}
+.v-ontvouw.speelt{animation:ontvouw .24s var(--pa-uit)}
+@keyframes ontvouw{from{opacity:0;transform:scaleY(.85) translateY(-4px)}to{opacity:1;transform:none}}
+.skel{height:44px;margin:6px 4px;border-radius:6px;background:linear-gradient(90deg,var(--pa-vlak),var(--pa-rand),var(--pa-vlak));background-size:200% 100%}
+.skel.speelt{animation:skel 1.2s linear infinite}
+@keyframes skel{to{background-position:-200% 0}}
+.valspeld{position:absolute;left:50%;top:24px;margin-left:-14px;opacity:0}
+.valspeld.speelt{animation:val .5s var(--pa-uit) forwards}
+@keyframes val{0%{opacity:0;transform:translateY(-60px)}60%{opacity:1;transform:translateY(4px)}100%{opacity:1;transform:none}}
+/* markers */
+.pa-pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--pa-accent);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:grid;place-items:center}
+.pa-pin span{transform:rotate(45deg);color:var(--pa-op-primair);font:700 12px/1 var(--pa-font)}
+.pa-pin.actief{background:#1d4ed8;outline:3px solid rgba(29,78,216,.35)}
+.pa-startpin{width:22px;height:22px;border-radius:50%;background:var(--pa-start);border:3px solid #fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--pa-start) 40%,transparent)}
+.startpuls.speelt .pa-startpin{animation:puls 1s ease-out 2}
+@keyframes puls{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pa-start) 55%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
+.leaflet-marker-icon.val{opacity:0;animation:valspeld .45s var(--pa-uit) forwards;animation-delay:var(--vertraging,0ms)}
+@keyframes valspeld{from{opacity:0;margin-top:-40px}to{opacity:1}}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--pa-achtergrond);color:var(--pa-tekst)}
+.leaflet-popup-content{font:14px/1.45 var(--pa-font)}
+/* cirkel groeit */
+.cirkelgroei path{transform-origin:center;transform-box:fill-box}
+.cirkelgroei.speelt path{animation:cgroei .7s var(--pa-uit)}
+@keyframes cgroei{from{transform:scale(.05);opacity:0}to{transform:none;opacity:1}}
+/* lijst en markering */
+.res{margin:0;padding:0;list-style:none}
+.res li{border-bottom:1px solid var(--pa-rand);display:flex;gap:10px;align-items:center;padding:10px 12px;min-height:48px;transition:background .15s}
+.res li.aan{background:color-mix(in srgb,var(--pa-primair) 12%,transparent)}
+.res .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--pa-accent);color:var(--pa-op-primair);font:700 12px/1 var(--pa-font)}
+.res.glij li{transition:transform .35s var(--pa-uit)}
+.routelijn{stroke-dasharray:var(--len);stroke-dashoffset:var(--len)}
+.routelijn.speelt{animation:teken .9s ease-out forwards}
+@keyframes teken{to{stroke-dashoffset:0}}
+/* minder beweging */
+@media (prefers-reduced-motion:reduce){
+  .v-lijn::after,.v-ontvouw.speelt,.valspeld.speelt,.cirkelgroei.speelt path,.routelijn.speelt,.startpuls.speelt .pa-startpin,.leaflet-marker-icon.val,.v-ring:focus-within,.res.glij li{animation:none!important;transition:none!important}
+  .valspeld{opacity:1}.leaflet-marker-icon.val{opacity:1}.routelijn{stroke-dashoffset:0}.v-lijn:focus-within::after{transform:scaleX(1)}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Immersieve varianten: kaartcomponenten</h1>
+<p class="toel">Live voorbeeld. Elke variant heeft een knop om af te spelen. Met “minder beweging” aan in het systeem staat alles stil en blijft de toestand direct zichtbaar. <button class="pill" id="thema" type="button">Donker thema</button></p>
+
+<h2>Adres-zoekveld</h2>
+<div class="raster">
+  <article class="variant"><header><strong>Groeiende onderlijn bij focus</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie focus. Klik in het veld.</p><div class="podium veld"><div class="inv v-lijn"><input aria-label="Adres" placeholder="Adres of postcode"></div></div></article>
+  <article class="variant"><header><strong>Suggestielijst ontvouwt uit het veld</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie overlay. 240 ms, vanuit het veld.</p><div class="podium veld"><div class="inv"><input aria-label="Adres" value="jansk"></div><ul class="lijst v-ontvouw" id="l1"><li>Janskerkhof 1<small>3512BK Utrecht</small></li><li>Janskerkhof 2<small>3512BK Utrecht</small></li></ul></div><button class="speel" data-speel="l1" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Skeletregels tijdens zoeken</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie bezig. Beweegt alleen zolang het duurt.</p><div class="podium veld"><div class="inv"><input aria-label="Adres" value="janskerkhof"></div><div class="lijst" id="l2"><div class="skel"></div><div class="skel"></div></div></div><button class="speel" data-speel="l2" data-groep=".skel" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Speld valt in bij gekozen adres</strong><span class="chip accent">accent</span></header><p class="regel">Familie geslaagd. Eenmalig, 500 ms.</p><div class="podium veld"><div class="inv"><input aria-label="Adres" value="Janskerkhof 1, 3512BK Utrecht"></div><div class="valspeld" id="l3"><div class="pa-pin"><span>1</span></div></div></div><button class="speel" data-speel="l3" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Verloopring bij focus</strong><span class="chip">alternatief</span></header><p class="regel">Familie sfeer. Eén omloop, daarna stil.</p><div class="podium veld"><div class="inv v-ring"><input aria-label="Adres" placeholder="Klik in het veld"></div></div></article>
+</div>
+
+<h2>Straalkaart</h2>
+<div class="raster">
+  <article class="variant"><header><strong>Cirkel groeit vanuit het middelpunt</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie inhoud-verschijnt. Eenmalig, 700 ms.</p><div class="podium"><div class="kaart" id="k1"></div></div><button class="speel" data-kaart="k1" data-actie="cirkel" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Vloeiend vliegen naar het nieuwe gebied</strong><span class="chip accent">accent</span></header><p class="regel">Familie actieve-plek. Van Utrecht naar Delft.</p><div class="podium"><div class="kaart" id="k2"></div></div><button class="speel" data-kaart="k2" data-actie="vlieg" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Middelpunt pulseert twee keer</strong><span class="chip">alternatief</span></header><p class="regel">Familie aandacht. Hoogstens twee cycli.</p><div class="podium"><div class="kaart startpuls" id="k3"></div></div><button class="speel" data-kaart="k3" data-actie="puls" type="button">Afspelen</button></article>
+</div>
+
+<h2>Nabijheidskaart</h2>
+<div class="raster">
+  <article class="variant"><header><strong>Spelden vallen gespreid in</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie inhoud-verschijnt. Samen hoogstens 600 ms.</p><div class="podium"><div class="kaart" id="n1"></div></div><button class="speel" data-kaart="n1" data-actie="val" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Regel en speld lichten samen op</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie actieve-plek. Aanwijzen of focus op een regel.</p><div class="podium"><div class="kaart" id="n2"></div><ol class="res" id="r2"></ol></div></article>
+  <article class="variant"><header><strong>Vloeiend pannen naar het gekozen punt</strong><span class="chip accent">accent</span></header><p class="regel">Familie actieve-plek. Klik een regel.</p><div class="podium"><div class="kaart" id="n3"></div><ol class="res" id="r3"></ol></div></article>
+  <article class="variant"><header><strong>Skelet in de lijst tijdens berekenen</strong><span class="chip standaard">standaard</span></header><p class="regel">Familie bezig. De lijst bouwt zich op als het klaar is.</p><div class="podium"><div class="lijst" id="s1"><div class="skel speelt"></div><div class="skel speelt"></div><div class="skel speelt"></div></div></div><button class="speel" data-actie="skelwissel" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Lijst schuift naar de nieuwe volgorde</strong><span class="chip">alternatief</span></header><p class="regel">Familie ordenen. Na een nieuwe afstand of aanbieder.</p><div class="podium"><ol class="res glij" id="r5"></ol></div><button class="speel" data-actie="schuif" type="button">Afspelen</button></article>
+  <article class="variant"><header><strong>Routelijn tekent zich</strong><span class="chip">alternatief</span></header><p class="regel">Familie sfeer en route. Vraagt een extra routeaanroep.</p><div class="podium"><div class="kaart" id="n6"></div></div><button class="speel" data-kaart="n6" data-actie="route" type="button">Afspelen</button></article>
+</div>
+</main>
+<script>
+const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers';
+const START=[52.0933,5.1204];
+const PUNTEN=[["Supermarkt Neude",[52.0929,5.1176],"0,6"],["Supermarkt Biltstraat",[52.0961,5.1355],"1,3"],["Supermarkt Lombok",[52.0918,5.0991],"2,2"],["Supermarkt Wittevrouwen",[52.0862,5.1367],"2,6"],["Supermarkt Overvecht",[52.1153,5.1155],"3,7"]];
+const kaarten={};
+function kaart(id){const k=L.map(id,{scrollWheelZoom:false,attributionControl:true});k.attributionControl.setPrefix(false);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:ATTR}).addTo(k);kaarten[id]=k;return k}
+const startIcon=()=>L.divIcon({className:"",html:'<div class="pa-startpin"></div>',iconSize:[22,22],iconAnchor:[11,11]});
+const pin=(n,a)=>L.divIcon({className:"",html:`<div class="pa-pin${a?" actief":""}"><span>${n}</span></div>`,iconSize:[28,28],iconAnchor:[14,28],popupAnchor:[0,-26]});
+const passend=(k,ll)=>k.fitBounds(L.latLngBounds([START,...ll]),{padding:[36,36],maxZoom:16});
+const minder=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+const herstart=(el,kl="speelt")=>{el.classList.remove(kl);void el.offsetWidth;el.classList.add(kl)};
+
+// Straalkaarten
+{const k=kaart("k1");k.setView(START,13);const c=L.circle(START,{radius:3000,color:"var(--pa-straal-rand)",weight:2,fillColor:"var(--pa-straal-vulling)",fillOpacity:1}).addTo(k);L.marker(START,{icon:startIcon()}).addTo(k);k.fitBounds(c.getBounds(),{padding:[12,12]});k._c=c;k.getContainer().classList.add("cirkelgroei")}
+{const k=kaart("k2");k.setView(START,13);L.circle(START,{radius:3000,color:"var(--pa-straal-rand)",weight:2,fillColor:"var(--pa-straal-vulling)",fillOpacity:1}).addTo(k);L.marker(START,{icon:startIcon()}).addTo(k)}
+{const k=kaart("k3");k.setView(START,13);const c=L.circle(START,{radius:3000,color:"var(--pa-straal-rand)",weight:2,fillColor:"var(--pa-straal-vulling)",fillOpacity:1}).addTo(k);L.marker(START,{icon:startIcon()}).addTo(k);k.fitBounds(c.getBounds(),{padding:[12,12]})}
+// Nabijheid: val
+{const k=kaart("n1");L.marker(START,{icon:startIcon()}).addTo(k);k._m=PUNTEN.map((p,i)=>L.marker(p[1],{icon:pin(i+1)}).addTo(k));passend(k,PUNTEN.map(p=>p[1]))}
+// Nabijheid: samen oplichten en pannen
+function lijstMetKaart(kid,lid,pan){const k=kaart(kid);L.marker(START,{icon:startIcon()}).addTo(k);const ol=document.getElementById(lid);const ms=PUNTEN.map((p,i)=>{const m=L.marker(p[1],{icon:pin(i+1)}).addTo(k).bindPopup(`<strong>${p[0]}</strong><br>${p[2]} km`);const li=document.createElement("li");li.tabIndex=0;li.innerHTML=`<span class="n">${i+1}</span><span>${p[0]}</span><span style="margin-left:auto">${p[2]} km</span>`;ol.appendChild(li);const aan=()=>{ms.forEach((x,j)=>x.setIcon(pin(j+1,j===i)));ol.querySelectorAll("li").forEach((e,j)=>e.classList.toggle("aan",j===i))};const uit=()=>{ms.forEach((x,j)=>x.setIcon(pin(j+1,false)));ol.querySelectorAll("li").forEach(e=>e.classList.remove("aan"))};li.addEventListener("mouseenter",aan);li.addEventListener("focus",aan);li.addEventListener("mouseleave",uit);li.addEventListener("blur",uit);li.addEventListener("click",()=>{aan();m.openPopup();k.flyTo(p[1],pan?16:k.getZoom(),{animate:!minder()&&pan,duration:.8})});return m});passend(k,PUNTEN.map(p=>p[1]))}
+lijstMetKaart("n2","r2",false);lijstMetKaart("n3","r3",true);
+// Lijst schuift
+const vol=[["Supermarkt Neude","0,6"],["Supermarkt Biltstraat","1,3"],["Supermarkt Lombok","2,2"],["Supermarkt Wittevrouwen","2,6"]];
+function tekenLijst(ol,rij){ol.innerHTML="";rij.forEach((r,i)=>{const li=document.createElement("li");li.dataset.naam=r[0];li.innerHTML=`<span class="n">${i+1}</span><span>${r[0]}</span><span style="margin-left:auto">${r[1]} km</span>`;ol.appendChild(li)})}
+let omgekeerd=false;tekenLijst(document.getElementById("r5"),vol);
+// Routelijn
+{const k=kaart("n6");L.marker(START,{icon:startIcon()}).addTo(k);const p=PUNTEN[1];L.marker(p[1],{icon:pin(2,true)}).addTo(k);passend(k,[p[1]]);k._route=[START,[52.0945,5.1235],[52.0952,5.1300],p[1]]}
+
+document.querySelectorAll("button.speel").forEach(b=>b.addEventListener("click",()=>{
+  const id=b.dataset.speel,act=b.dataset.actie,kid=b.dataset.kaart;
+  if(id){const el=document.getElementById(id);if(b.dataset.groep)el.querySelectorAll(b.dataset.groep).forEach(s=>herstart(s));else herstart(el)}
+  if(act==="cirkel"||act==="puls"){const k=kaarten[kid];herstart(k.getContainer())}
+  if(act==="vlieg"){const k=kaarten[kid];k.flyTo(k.getCenter().lat>52.05&&k.getCenter().lng>4.5&&Math.abs(k.getCenter().lng-5.1204)<.05?[52.0116,4.3571]:START,13,{animate:!minder(),duration:1.4})}
+  if(act==="val"){const k=kaarten[kid];k._m.forEach((m,i)=>{const e=m.getElement();if(!e)return;e.classList.remove("val");void e.offsetWidth;e.style.setProperty("--vertraging",`${i*90}ms`);e.classList.add("val")})}
+  if(act==="skelwissel"){const l=document.getElementById("s1");l.innerHTML='<div class="skel speelt"></div><div class="skel speelt"></div><div class="skel speelt"></div>';setTimeout(()=>{l.innerHTML=vol.map((r,i)=>`<div style="display:flex;gap:10px;padding:10px 12px;min-height:44px"><span class="n" style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--pa-accent);color:var(--pa-op-primair);font:700 12px/1 var(--pa-font)">${i+1}</span><span>${r[0]}</span><span style="margin-left:auto">${r[1]} km</span></div>`).join("")},minder()?0:1400)}
+  if(act==="schuif"){const ol=document.getElementById("r5");const voor=new Map([...ol.children].map(li=>[li.dataset.naam,li.getBoundingClientRect().top]));omgekeerd=!omgekeerd;const rij=omgekeerd?[...vol].reverse():vol;tekenLijst(ol,rij);if(minder())return;[...ol.children].forEach(li=>{const d=voor.get(li.dataset.naam)-li.getBoundingClientRect().top;li.style.transition="none";li.style.transform=`translateY(${d}px)`;requestAnimationFrame(()=>requestAnimationFrame(()=>{li.style.transition="";li.style.transform=""}))})}
+  if(act==="route"){const k=kaarten[kid];if(k._lijn)k._lijn.remove();k._lijn=L.polyline(k._route,{color:"#1d4ed8",weight:4,className:"routelijn"}).addTo(k);const pad=k._lijn.getElement();const len=pad.getTotalLength?pad.getTotalLength():400;pad.style.setProperty("--len",len);herstart(pad)}
+}));
+document.getElementById("thema").addEventListener("click",()=>{const d=document.documentElement;d.dataset.thema=d.dataset.thema==="donker"?"":"donker"});
+if(new URLSearchParams(location.search).get("thema")==="donker")document.documentElement.dataset.thema="donker";
+</script>
+</body>
+</html>

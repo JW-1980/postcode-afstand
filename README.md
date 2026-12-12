@@ -136,3 +136,75 @@ pnpm build
 ```
 
 De tests gebruiken geen netwerk: alle externe antwoorden worden vervangen door een nep-`fetch`.
+
+## Kaartcomponenten (React)
+
+`postcode-afstand/kaart` levert drie React-componenten met een OpenStreetMap-kaart (Leaflet 1.9.4).
+React 19 is een optionele peer dependency: wie alleen de rekenfuncties gebruikt, heeft React niet nodig.
+
+```ts
+import "leaflet/dist/leaflet.css";
+import "postcode-afstand/kaart.css";
+import { AdresZoekveld, Straalkaart, Nabijheidskaart } from "postcode-afstand/kaart";
+```
+
+- **`AdresZoekveld`**: postcode met huisnummer of een vrij adres, met suggesties van PDOK
+  (`new PdokAdresZoeker()`). Toont na de keuze of het punt een adres (BAG) of alleen een postcode is.
+- **`Straalkaart`**: een middelpunt met een halfdoorzichtige cirkel (hemelsbreed); de kaart zoomt zo
+  dat de cirkel net past.
+- **`Nabijheidskaart`**: het startpunt en de gevonden punten met een genummerde lijst ernaast. Geen
+  cirkel: de kaart zoomt zo dat start en alle punten net passen. Een klik op een punt of regel opent
+  een venster met de meegestuurde info (`titel`, `adres`, `info`; altijd als tekst, nooit als HTML).
+
+### Beweging (immersieve varianten)
+
+Standaard aan, en stil bij `prefers-reduced-motion: reduce` (dan staat direct de eindtoestand):
+onderlijn bij focus, ontvouwende suggestielijst, skelet tijdens zoeken, groeiende cirkel, vallende
+spelden, speld en regel die samen oplichten, skelet in de lijst tijdens berekenen.
+
+Accent en alternatief staan uit tot je ze aanzet; gebruik hoogstens één accent per scherm.
+
+| Component | Prop | Wat het doet |
+|---|---|---|
+| `AdresZoekveld` | `keuzeAnimatie` (accent) | Een speld valt in bij een gekozen adres |
+| | `focusEffect="ring"` (alternatief) | Een kleurverloop loopt eenmaal rond het veld; `"geen"` zet de lijn uit |
+| `Straalkaart` | `vlieg` (accent) | De kaart vliegt naar een nieuw gebied in plaats van te springen |
+| | `middelpuntPuls` (alternatief) | Het middelpunt pulseert twee keer |
+| `Nabijheidskaart` | `pannen` (accent) | Een klik op een regel vliegt de kaart naar het punt |
+| | `schuiven` (alternatief) | Regels glijden naar hun nieuwe plek bij een nieuwe volgorde |
+| | `routelijn` (alternatief) | Tekent de route van het startpunt naar het gekozen punt en zoomt op de hele route |
+
+`routelijn` vraagt één extra aanroep per gekozen punt: geef er een `RouteLijnBepaler` aan mee, zoals
+`OpenrouteserviceRouter` (`POST {basisUrl}/v2/directions/{profiel}/geojson`). Een fout verschijnt als
+melding; de kaart en de lijst blijven werken. Het ontwerp en de beweging staan in
+`design/kaart/immersief.html`.
+
+### Afstand via de weg
+
+```ts
+import { binnenRouteafstand, OpenrouteserviceRouter } from "postcode-afstand";
+
+// De browser praat met de eigen backend; die voegt de API-sleutel uit het beheerpaneel toe.
+const router = new OpenrouteserviceRouter({ basisUrl: "/api/route" });
+const uitkomst = await binnenRouteafstand(start, 4, puntenUitDatabase, { router });
+// uitkomst.bron is "route"; zonder router "geschat" (hemelsbreed maal de omwegfactor).
+```
+
+Eerst valt alles af wat hemelsbreed verder ligt dan de grens (een route is nooit korter), daarna
+vraagt de router de afstand via de weg voor de rest. Faalt de routedienst, dan faalt de functie:
+er komt nooit stil een geschatte lijst terug. De backendroute stuurt `POST {basisUrl}/v2/matrix/{profiel}`
+door naar `https://api.openrouteservice.org` met de kopregel `Authorization: <sleutel>`.
+
+### Huisstijl en donker thema
+
+Alle kleuren zijn CSS-variabelen (`--pa-primair`, `--pa-start`, `--pa-tekst`, …, zie `src/kaart/kaart.css`).
+Zet ze in de eigen app, of zet `data-pa-thema="donker"` op een omhullend element.
+
+### Kaarttegels
+
+Standaard `tile.openstreetmap.org` met de verplichte bronvermelding. Die server is bedoeld voor
+beperkt gebruik; geef voor productie met veel verkeer een eigen tegelbron mee via de prop `tegels`.
+
+### Demo
+
+`pnpm demo` start een demopagina op `http://localhost:5199` met de echte componenten en live PDOK.

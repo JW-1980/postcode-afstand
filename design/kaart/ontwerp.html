@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaartcomponenten ontwerp</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+/* Ontwerptokens van postcode-afstand/kaart. Elke app overschrijft ze met de eigen huisstijl. */
+:root {
+  --pa-achtergrond: #ffffff;
+  --pa-vlak: #f4f6f8;
+  --pa-tekst: #14181f;
+  --pa-tekst-zacht: #4a5260;
+  --pa-rand: #c9d0da;
+  --pa-primair: #1f5fbf;
+  --pa-op-primair: #ffffff;
+  --pa-accent: #1f5fbf;
+  --pa-start: #c2410c;
+  --pa-fout: #b3261e;
+  --pa-fout-vlak: #fdecea;
+  --pa-let-op: #8a5a00;
+  --pa-let-op-vlak: #fff4d6;
+  --pa-straal-vulling: rgba(31, 95, 191, 0.14);
+  --pa-straal-rand: rgba(31, 95, 191, 0.75);
+  --pa-radius: 10px;
+  --pa-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-thema="donker"] {
+  --pa-achtergrond: #12161c;
+  --pa-vlak: #1b2129;
+  --pa-tekst: #e8ecf2;
+  --pa-tekst-zacht: #a9b3c1;
+  --pa-rand: #364150;
+  --pa-primair: #7fb0ff;
+  --pa-op-primair: #0b1a33;
+  --pa-accent: #7fb0ff;
+  --pa-start: #ff9a5c;
+  --pa-fout: #ffb4ab;
+  --pa-fout-vlak: #3a1512;
+  --pa-let-op: #ffd27a;
+  --pa-let-op-vlak: #33280c;
+  --pa-straal-vulling: rgba(127, 176, 255, 0.16);
+  --pa-straal-rand: rgba(127, 176, 255, 0.85);
+}
+:root[data-thema="donker"] .leaflet-tile-pane { filter: brightness(0.7) contrast(1.1) saturate(0.6); }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--pa-achtergrond); color: var(--pa-tekst); font: 16px/1.5 var(--pa-font); }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 40px 0 4px; }
+.toelichting { color: var(--pa-tekst-zacht); margin: 0 0 16px; font-size: 14px; }
+.toestand { display: block; margin: 0 0 24px; }
+.toestand > .etiket { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--pa-tekst-zacht); margin-bottom: 6px; }
+.raster { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+/* ---------- Adres-zoekveld ---------- */
+.pa-veld { position: relative; max-width: 420px; }
+.pa-veld label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.pa-invoer { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); background: var(--pa-achtergrond); }
+.pa-invoer:focus-within, .pa-invoer.focus { outline: 2px solid var(--pa-primair); outline-offset: 1px; border-color: var(--pa-primair); }
+.pa-invoer.fout { border-color: var(--pa-fout); }
+.pa-invoer input { flex: 1; border: 0; background: transparent; color: inherit; font: inherit; min-width: 0; outline: none; }
+.pa-invoer svg { flex: none; color: var(--pa-tekst-zacht); }
+.pa-hulp { font-size: 13px; color: var(--pa-tekst-zacht); margin-top: 4px; }
+.pa-hulp.fout { color: var(--pa-fout); }
+.pa-lijst { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--pa-achtergrond); border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.pa-lijst li { padding: 10px 12px; border-radius: 6px; min-height: 44px; }
+.pa-lijst li[aria-selected="true"] { background: var(--pa-vlak); outline: 2px solid var(--pa-primair); outline-offset: -2px; }
+.pa-lijst .sub { display: block; font-size: 13px; color: var(--pa-tekst-zacht); }
+.pa-gekozen { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 10px 12px; background: var(--pa-vlak); border-radius: var(--pa-radius); font-size: 14px; }
+.pa-chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--pa-rand); color: var(--pa-tekst-zacht); white-space: nowrap; }
+.pa-chip.let-op { border-color: var(--pa-let-op); color: var(--pa-let-op); background: var(--pa-let-op-vlak); }
+.pa-spinner { width: 18px; height: 18px; border: 2px solid var(--pa-rand); border-top-color: var(--pa-primair); border-radius: 50%; animation: draai 0.8s linear infinite; }
+@keyframes draai { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pa-spinner { animation: none; } }
+
+/* ---------- Kaart ---------- */
+.pa-kaartblok { border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); overflow: hidden; background: var(--pa-vlak); }
+.pa-kaartkop { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--pa-rand); background: var(--pa-achtergrond); font-size: 14px; }
+.pa-kaartkop strong { font-size: 15px; }
+.pa-kaart { height: 360px; position: relative; }
+.pa-kaart.klein { height: 300px; }
+.pa-overlay { position: absolute; inset: 0; z-index: 500; display: grid; place-items: center; background: color-mix(in srgb, var(--pa-achtergrond) 70%, transparent); }
+.pa-overlay .doos { display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: var(--pa-achtergrond); border: 1px solid var(--pa-rand); border-radius: var(--pa-radius); font-size: 14px; max-width: 320px; }
+.pa-melding { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; font-size: 14px; border-bottom: 1px solid var(--pa-rand); }
+.pa-melding.fout { background: var(--pa-fout-vlak); color: var(--pa-fout); }
+.pa-melding.let-op { background: var(--pa-let-op-vlak); color: var(--pa-let-op); }
+.pa-knop { min-height: 44px; padding: 0 14px; border-radius: var(--pa-radius); border: 1px solid var(--pa-rand); background: var(--pa-achtergrond); color: var(--pa-tekst); font: inherit; font-size: 14px; cursor: pointer; }
+.pa-knop.primair { background: var(--pa-primair); color: var(--pa-op-primair); border-color: var(--pa-primair); }
+
+.pa-indeling { display: grid; grid-template-columns: 1fr 320px; }
+.pa-indeling .pa-kaart { height: 420px; }
+@media (max-width: 760px) { .pa-indeling { grid-template-columns: 1fr; } .pa-indeling .pa-kaart { height: 320px; } }
+.pa-resultaten { margin: 0; padding: 0; list-style: none; background: var(--pa-achtergrond); border-left: 1px solid var(--pa-rand); max-height: 420px; overflow: auto; }
+@media (max-width: 760px) { .pa-resultaten { border-left: 0; border-top: 1px solid var(--pa-rand); max-height: none; } }
+.pa-resultaten li { border-bottom: 1px solid var(--pa-rand); }
+.pa-resultaten button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; width: 100%; padding: 10px 12px; min-height: 56px; cursor: pointer; font-size: 14px; }
+.pa-resultaten button:focus-visible { outline: 2px solid var(--pa-primair); outline-offset: -2px; }
+.pa-resultaten li.actief button { background: var(--pa-vlak); }
+.pa-resultaten .naam { font-weight: 600; display: block; }
+.pa-resultaten .adres { color: var(--pa-tekst-zacht); display: block; }
+.pa-resultaten .afstand { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.pa-leeg { padding: 24px 16px; text-align: center; color: var(--pa-tekst-zacht); font-size: 14px; }
+
+/* Markers */
+.pa-pin { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pa-accent); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); display: grid; place-items: center; }
+.pa-pin span { transform: rotate(45deg); color: var(--pa-op-primair); font: 700 12px/1 var(--pa-font); }
+.pa-pin.actief { background: var(--pa-start); outline: 3px solid color-mix(in srgb, var(--pa-start) 35%, transparent); }
+.pa-startpin { width: 22px; height: 22px; border-radius: 50%; background: var(--pa-start); border: 3px solid #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pa-start) 40%, transparent), 0 1px 4px rgba(0,0,0,.35); }
+.pa-nummer { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pa-accent); color: var(--pa-op-primair); font: 700 12px/1 var(--pa-font); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--pa-achtergrond); color: var(--pa-tekst); }
+.leaflet-popup-content { margin: 12px 14px; font: 14px/1.45 var(--pa-font); min-width: 200px; }
+.leaflet-popup-content h3 { margin: 0 0 4px; font-size: 15px; }
+.leaflet-popup-content dl { margin: 6px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.leaflet-popup-content dt { color: var(--pa-tekst-zacht); }
+.leaflet-popup-content dd { margin: 0; }
+.leaflet-container a.leaflet-popup-close-button { color: var(--pa-tekst-zacht); width: 32px; height: 32px; font-size: 22px; }
+.leaflet-control-attribution { font-size: 11px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Kaartcomponenten voor postcode-afstand</h1>
+<p class="toelichting">Ontwerp ter goedkeuring. Kaart: OpenStreetMap via Leaflet 1.9.4. De punten zijn voorbeelden.</p>
+
+<!-- ===================== 1. Adres-zoekveld ===================== -->
+<section id="adres">
+<h2>1. Adres-zoekveld</h2>
+<p class="toelichting">Postcode met huisnummer of een vrij adres. Suggesties komen van PDOK; met pijltjes en Enter te kiezen.</p>
+<div class="raster">
+  <div class="toestand" id="adres-leeg"><div class="etiket">Leeg</div>
+    <div class="pa-veld">
+      <label for="a1">Adres of postcode</label>
+      <div class="pa-invoer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="a1" placeholder="Bijvoorbeeld 3512 JE 1 of Oudegracht 1, Utrecht" aria-describedby="a1h"></div>
+      <div class="pa-hulp" id="a1h">Vul een postcode met huisnummer in, of straat en plaats.</div>
+    </div>
+  </div>
+  <div class="toestand" id="adres-suggesties"><div class="etiket">Suggesties</div>
+    <div class="pa-veld" style="min-height:250px">
+      <label for="a2">Adres of postcode</label>
+      <div class="pa-invoer focus"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="a2" value="3512 J" role="combobox" aria-expanded="true" aria-controls="a2l"></div>
+      <ul class="pa-lijst" id="a2l" role="listbox">
+        <li role="option" aria-selected="true">Janskerkhof 1<span class="sub">3512 BK Utrecht</span></li>
+        <li role="option">Jansdam 4<span class="sub">3512 HB Utrecht</span></li>
+        <li role="option">Oudegracht 117<span class="sub">3511 AH Utrecht</span></li>
+        <li role="option">Postcodegebied 3512<span class="sub">Utrecht · alleen PC4</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="toestand" id="adres-gekozen"><div class="etiket">Gekozen</div>
+    <div class="pa-veld">
+      <label for="a3">Adres of postcode</label>
+      <div class="pa-invoer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><input id="a3" value="Janskerkhof 1, 3512 BK Utrecht"></div>
+      <div class="pa-gekozen"><span>Gevonden op adresniveau.</span><span class="pa-chip">BAG-adres</span></div>
+    </div>
+    <div class="pa-veld" style="margin-top:16px">
+      <label for="a4">Adres of postcode</label>
+      <div class="pa-invoer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><input id="a4" value="3512 Utrecht"></div>
+      <div class="pa-gekozen"><span>Alleen het midden van het postcodegebied is bekend; afstanden zijn grover.</span><span class="pa-chip let-op">PC4</span></div>
+    </div>
+  </div>
+  <div class="toestand" id="adres-fout"><div class="etiket">Fout en laden</div>
+    <div class="pa-veld">
+      <label for="a5">Adres of postcode</label>
+      <div class="pa-invoer fout"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="a5" value="9999 ZZ" aria-invalid="true" aria-describedby="a5h"></div>
+      <div class="pa-hulp fout" id="a5h" role="alert">Deze postcode bestaat niet. Controleer de cijfers en letters.</div>
+    </div>
+    <div class="pa-veld" style="margin-top:16px">
+      <label for="a6">Adres of postcode</label>
+      <div class="pa-invoer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="a6" value="Oudegracht 1"><span class="pa-spinner" role="status" aria-label="Adressen zoeken"></span></div>
+      <div class="pa-hulp">Adressen zoeken…</div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ===================== 2. Straalkaart ===================== -->
+<section id="straal">
+<h2>2. Straalkaart</h2>
+<p class="toelichting">Middelpunt met een halfdoorzichtige cirkel. De kaart zoomt zo dat de hele cirkel net past.</p>
+<div class="raster">
+  <div class="toestand" id="straal-normaal"><div class="etiket">Normaal, 3 km</div>
+    <div class="pa-kaartblok">
+      <div class="pa-kaartkop"><strong>Binnen 3 km van Janskerkhof 1, Utrecht</strong><span class="pa-chip">hemelsbreed</span></div>
+      <div class="pa-kaart klein" id="k-straal"></div>
+    </div>
+  </div>
+  <div class="toestand" id="straal-laden"><div class="etiket">Laden</div>
+    <div class="pa-kaartblok">
+      <div class="pa-kaartkop"><strong>Gebied tonen</strong></div>
+      <div class="pa-kaart klein" id="k-straal-laden"><div class="pa-overlay"><div class="doos"><span class="pa-spinner"></span>Adres opzoeken…</div></div></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ===================== 3. Nabijheidskaart ===================== -->
+<section id="nabij">
+<h2>3. Nabijheidskaart</h2>
+<p class="toelichting">Startpunt en de punten die via de weg binnen de afstand liggen. Geen cirkel: de kaart zoomt zo dat start en alle punten net passen. Klik op een punt of op een regel in de lijst voor de details.</p>
+
+<div class="toestand" id="nabij-route"><div class="etiket">Resultaten via de route, punt 2 geopend</div>
+  <div class="pa-kaartblok">
+    <div class="pa-kaartkop"><strong>5 supermarkten binnen 4 km rijden</strong><span class="pa-chip">via de weg</span></div>
+    <div class="pa-indeling">
+      <div class="pa-kaart" id="k-nabij"></div>
+      <ul class="pa-resultaten" id="lijst-nabij" aria-label="Resultaten"></ul>
+    </div>
+  </div>
+</div>
+
+<div class="raster">
+  <div class="toestand" id="nabij-geschat"><div class="etiket">Zonder routedienst: geschat</div>
+    <div class="pa-kaartblok">
+      <div class="pa-melding let-op" role="status"><span aria-hidden="true">⚠</span><span>De routedienst is niet ingesteld. Afstanden zijn geschat: hemelsbreed maal 1,3.</span></div>
+      <div class="pa-kaartkop"><strong>4 personal trainers binnen ongeveer 4 km</strong><span class="pa-chip let-op">geschat</span></div>
+      <div class="pa-kaart klein" id="k-geschat"></div>
+    </div>
+  </div>
+  <div class="toestand" id="nabij-leeg"><div class="etiket">Geen resultaten</div>
+    <div class="pa-kaartblok">
+      <div class="pa-kaartkop"><strong>Geen supermarkten binnen 1 km rijden</strong><span class="pa-chip">via de weg</span></div>
+      <div class="pa-kaart klein" id="k-leeg"></div>
+      <div class="pa-leeg">Niets gevonden binnen 1 km. Vergroot de afstand of kies een ander adres.</div>
+    </div>
+  </div>
+  <div class="toestand" id="nabij-fout"><div class="etiket">Routedienst faalt</div>
+    <div class="pa-kaartblok">
+      <div class="pa-melding fout" role="alert"><span aria-hidden="true">✕</span><span>De routedienst gaf geen antwoord. Er is niets gefilterd op afstand via de weg.</span></div>
+      <div class="pa-kaartkop"><strong>Afstanden konden niet worden berekend</strong><button class="pa-knop primair">Opnieuw proberen</button></div>
+      <div class="pa-kaart klein" id="k-fout"></div>
+    </div>
+  </div>
+</div>
+</section>
+</main>
+
+<script>
+const OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers';
+const START = [52.0934, 5.1222];
+
+function kaart(id, opties = {}) {
+  const k = L.map(id, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, ...opties });
+  L.tileLayer(OSM, { maxZoom: 19, attribution: ATTR }).addTo(k);
+  return k;
+}
+function startMarker(k) {
+  return L.marker(START, { icon: L.divIcon({ className: "", html: '<div class="pa-startpin"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), title: "Startpunt", keyboard: true }).addTo(k);
+}
+function pin(nr, actief) {
+  return L.divIcon({ className: "", html: `<div class="pa-pin${actief ? " actief" : ""}"><span>${nr}</span></div>`, iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26] });
+}
+function popup(p) {
+  return `<h3>${p.naam}</h3><div>${p.adres}</div><dl><dt>Afstand</dt><dd>${p.km} km${p.min ? ` · ${p.min} min` : ""}</dd>${p.extra ? `<dt>${p.extra[0]}</dt><dd>${p.extra[1]}</dd>` : ""}</dl>`;
+}
+function pasIn(k, punten) {
+  k.fitBounds(L.latLngBounds([START, ...punten.map((p) => p.ll)]), { padding: [36, 36], maxZoom: 16 });
+}
+
+// Straalkaart
+(() => {
+  const k = kaart("k-straal"); k.setView(START, 13);
+  startMarker(k);
+  const c = L.circle(START, { radius: 3000, color: getComputedStyle(document.documentElement).getPropertyValue("--pa-straal-rand"), weight: 2, fillColor: getComputedStyle(document.documentElement).getPropertyValue("--pa-straal-vulling"), fillOpacity: 1 }).addTo(k);
+  k.fitBounds(c.getBounds(), { padding: [12, 12] });
+  const l = kaart("k-straal-laden"); l.setView([52.1, 5.12], 11);
+})();
+
+// Nabijheidskaart, route
+const winkels = [
+  { naam: "Supermarkt Neude", adres: "Neude 12, 3512 AE Utrecht", ll: [52.0929, 5.1176], km: "0,6", min: 2, extra: ["Open", "tot 22:00"] },
+  { naam: "Supermarkt Biltstraat", adres: "Biltstraat 98, 3572 BH Utrecht", ll: [52.0961, 5.1355], km: "1,3", min: 4, extra: ["Open", "tot 21:00"] },
+  { naam: "Supermarkt Lombok", adres: "Kanaalstraat 50, 3531 CL Utrecht", ll: [52.0918, 5.0991], km: "2,2", min: 7, extra: ["Open", "tot 22:00"] },
+  { naam: "Supermarkt Wittevrouwen", adres: "Burgemeester Reigerstraat 4, 3581 KP Utrecht", ll: [52.0862, 5.1367], km: "2,6", min: 8, extra: ["Open", "tot 20:00"] },
+  { naam: "Supermarkt Overvecht", adres: "Zamenhofdreef 9, 3562 JV Utrecht", ll: [52.1153, 5.1155], km: "3,7", min: 10, extra: ["Open", "tot 22:00"] },
+];
+(() => {
+  const k = kaart("k-nabij");
+  startMarker(k).bindPopup("<h3>Startpunt</h3><div>Janskerkhof 1, 3512 BK Utrecht</div>");
+  const lijst = document.getElementById("lijst-nabij");
+  const markers = winkels.map((p, i) => {
+    const m = L.marker(p.ll, { icon: pin(i + 1, i === 1), title: p.naam, keyboard: true }).addTo(k).bindPopup(popup(p));
+    const li = document.createElement("li");
+    if (i === 1) li.className = "actief";
+    li.innerHTML = `<button type="button" aria-label="${p.naam}, ${p.km} kilometer"><span class="pa-nummer">${i + 1}</span><span><span class="naam">${p.naam}</span><span class="adres">${p.adres}</span></span><span class="afstand">${p.km} km</span></button>`;
+    lijst.appendChild(li);
+    return m;
+  });
+  pasIn(k, winkels);
+  setTimeout(() => markers[1].openPopup(), 300);
+})();
+
+// Geschat
+(() => {
+  const k = kaart("k-geschat");
+  startMarker(k);
+  const trainers = [
+    { naam: "Trainer A", ll: [52.0885, 5.1123] }, { naam: "Trainer B", ll: [52.1012, 5.1301] },
+    { naam: "Trainer C", ll: [52.0821, 5.1259] }, { naam: "Trainer D", ll: [52.1049, 5.1088] },
+  ];
+  trainers.forEach((p, i) => L.marker(p.ll, { icon: pin(i + 1), title: p.naam }).addTo(k));
+  pasIn(k, trainers);
+})();
+
+// Leeg en fout
+(() => {
+  const k = kaart("k-leeg"); startMarker(k); k.setView(START, 15);
+  const f = kaart("k-fout"); startMarker(f); f.setView(START, 14);
+})();
+</script>
+</body>
+</html>
